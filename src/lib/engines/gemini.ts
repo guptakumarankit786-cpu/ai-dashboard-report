@@ -11,10 +11,14 @@ export const gemini: Engine = {
   id: "gemini",
   envKey: "GEMINI_API_KEY",
   async run(prompt) {
-    const model = process.env.GEMINI_MODEL ?? "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
     const r = await postJson<Resp>(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      { contents: [{ parts: [{ text: prompt }] }], tools: [{ google_search: {} }] },
+      {
+        contents: [{ parts: [{ text: prompt }] }],
+        // Web search grounding; set GEMINI_GROUNDING=false where it isn't free (answers then come from model memory, no citations).
+        ...(process.env.GEMINI_GROUNDING !== "false" && { tools: [{ google_search: {} }] }),
+      },
       { "x-goog-api-key": process.env.GEMINI_API_KEY! },
     );
     const c = r.candidates?.[0];

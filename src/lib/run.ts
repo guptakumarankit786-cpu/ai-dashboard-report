@@ -1,6 +1,7 @@
 import { enabledEngines } from "@/lib/engines";
 import type { Engine } from "@/lib/engines/types";
 import { findMentions, scoreSentiment, type TrackedBrand } from "@/lib/extract";
+import { mapPool } from "@/lib/pool";
 import type { adminDb } from "@/lib/supabase";
 
 type Db = ReturnType<typeof adminDb>;
@@ -20,8 +21,9 @@ export async function runProjects(db: Db, projectIds?: string[]) {
   if (error) throw error;
 
   const engines = enabledEngines();
-  const jobs = (projects as Project[]).flatMap((p) => p.prompts.flatMap((q) => engines.map((e) => runOne(db, p, q, e))));
-  const results = await Promise.allSettled(jobs);
+  const jobs = (projects as Project[]).flatMap((p) => p.prompts.flatMap((q) => engines.map((e) => ({ p, q, e }))));
+  // Cap parallel requests so free-tier rate limits (a few requests per minute) aren't hit in one burst.
+  const results = await mapPool(jobs, Number(process.env.RUN_CONCURRENCY) || 3, ({ p, q, e }) => runOne(db, p, q, e));
   return {
     engines: engines.map((e) => e.id),
     runs: results.length,

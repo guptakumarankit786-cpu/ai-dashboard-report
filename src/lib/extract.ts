@@ -26,7 +26,8 @@ const SentimentSchema = z.object({
 
 /** Scores how positively the answer describes each mentioned brand, 0 (negative) to 100 (positive). */
 export async function scoreSentiment(answer: string, brands: string[]): Promise<Map<string, number>> {
-  if (!brands.length) return new Map();
+  // Sentiment is optional: without a Claude key the dashboard shows "—" for it.
+  if (!brands.length || !process.env.ANTHROPIC_API_KEY) return new Map();
   const res = await new Anthropic().messages.parse({
     model: process.env.EXTRACTOR_MODEL ?? "claude-opus-5-5",
     max_tokens: 2000,
