@@ -1,16 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Series = { brand: string; points: (number | null)[] };
 
 // Fixed categorical order (dataviz reference palette): slot 1 is always the own brand.
 const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
-const W = 640, H = 240, PAD = { l: 40, r: 90, t: 12, b: 28 };
+const H = 240, PAD = { l: 40, r: 96, t: 12, b: 28 };
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function TrendChart({ days, series }: { days: string[]; series: Series[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  // Draw at the container's real pixel width so 12px text stays 12px on any screen.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const x = (i: number) => PAD.l + (days.length > 1 ? (i / (days.length - 1)) * (W - PAD.l - PAD.r) : 0);
   const y = (v: number) => PAD.t + (1 - v) * (H - PAD.t - PAD.b);
 
@@ -25,7 +35,7 @@ export function TrendChart({ days, series }: { days: string[]; series: Series[] 
     })
     .filter((e) => e !== null)
     .sort((a, b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
 
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -44,17 +54,17 @@ export function TrendChart({ days, series }: { days: string[]; series: Series[] 
           </li>
         ))}
       </ul>
-      <div className="relative">
+      <div ref={box} className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img"
           aria-label={`Daily visibility for ${series.map((s) => s.brand).join(", ")}`}>
           {[0, 0.25, 0.5, 0.75, 1].map((t) => (
             <g key={t}>
               <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? "var(--axis)" : "var(--grid)"} strokeWidth={1} />
-              <text x={PAD.l - 6} y={y(t)} dy="0.32em" textAnchor="end" className="num fill-[var(--muted)] text-[10px]">{pct(t)}</text>
+              <text x={PAD.l - 6} y={y(t)} dy="0.32em" textAnchor="end" className="num fill-muted text-xs">{pct(t)}</text>
             </g>
           ))}
           {[0, Math.floor((days.length - 1) / 2), days.length - 1].filter((v, i, a) => a.indexOf(v) === i).map((i) => (
-            <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="num fill-[var(--muted)] text-[10px]">{days[i]?.slice(5)}</text>
+            <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="num fill-muted text-xs">{days[i]?.slice(5)}</text>
           ))}
           {hover != null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={H - PAD.b} stroke="var(--axis)" strokeWidth={1} />}
           {series.map((s, i) => (
@@ -64,7 +74,7 @@ export function TrendChart({ days, series }: { days: string[]; series: Series[] 
             <circle key={s.brand} cx={x(hover)} cy={y(s.points[hover]!)} r={4} fill={COLORS[i]} stroke="var(--surface)" strokeWidth={2} />
           ))}
           {ends.map((e) => (
-            <text key={e.brand} x={W - PAD.r + 8} y={e.y} dy="0.32em" className="fill-[var(--ink)] text-[11px]">{e.brand}</text>
+            <text key={e.brand} x={W - PAD.r + 8} y={e.y} dy="0.32em" className="fill-ink text-xs">{e.brand.length > 12 ? `${e.brand.slice(0, 11)}…` : e.brand}</text>
           ))}
         </svg>
         {hover != null && (

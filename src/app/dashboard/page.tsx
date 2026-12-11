@@ -16,7 +16,7 @@ export default async function ProjectsPage() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((p) => (
             <li key={p.id}>
-              <Link href={`/dashboard/${p.id}`} className="card block hover:border-[var(--series-1)]">
+              <Link href={`/dashboard/${p.id}`} className="card block hover:border-accent">
                 <p className="font-semibold">{p.name}</p>
                 <p className="text-sm text-muted">{p.domain}</p>
                 <p className="mt-3 text-sm text-muted">

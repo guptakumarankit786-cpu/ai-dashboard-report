@@ -25,13 +25,43 @@ export function Bars({ rows }: { rows: { label: string; value: number; detail: s
       {rows.map((r) => (
         <li key={r.label} title={r.detail} className="grid grid-cols-[6rem_1fr_3rem] items-center gap-3 text-sm">
           <span className="truncate">{r.label}</span>
-          <span className="h-2.5 rounded-r bg-[var(--grid)]">
+          <span className="h-2.5 rounded-r bg-grid">
             <span className="block h-full rounded-r" style={{ width: `${r.value * 100}%`, background: "var(--series-1)" }} />
           </span>
           <span className="num text-right">{pct(r.value)}</span>
         </li>
       ))}
     </ul>
+  );
+}
+
+type Column<T> = { header: string; align?: "left" | "center" | "right"; cell: (row: T) => React.ReactNode };
+const ALIGN = { left: "text-left", center: "text-center", right: "text-right" };
+
+/** Standard data table: muted header, hairline rows, tabular numbers, and an empty state. */
+export function DataTable<T>({ columns, rows, rowKey, empty }: { columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string; empty: string }) {
+  if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-muted">
+          <tr>
+            {columns.map((c, i) => (
+              <th key={c.header} scope="col" className={`py-1 font-normal ${ALIGN[c.align ?? (i === 0 ? "left" : "right")]}`}>{c.header}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="num">
+          {rows.map((r) => (
+            <tr key={rowKey(r)} className="border-t border-line">
+              {columns.map((c, i) => (
+                <td key={c.header} className={`py-2 ${i === 0 ? "pr-4" : ""} ${ALIGN[c.align ?? (i === 0 ? "left" : "right")]}`}>{c.cell(r)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

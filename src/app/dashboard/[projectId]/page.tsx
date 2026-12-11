@@ -4,7 +4,8 @@ import { computeMetrics, dailyVisibility, type RunRow } from "@/lib/metrics";
 import { requireUser } from "@/lib/supabase";
 import { runNow } from "../actions";
 import { TrendChart } from "./trend-chart";
-import { Bars, Card, pct, StatTile } from "./ui";
+import { SubmitButton } from "../submit-button";
+import { Bars, Card, DataTable, pct, StatTile } from "./ui";
 
 const RANGES = [7, 30, 90];
 const DAY = 86_400_000;
@@ -77,7 +78,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <nav aria-label="Date range" className="flex rounded-md border border-line bg-surface p-0.5 text-sm">
             {RANGES.map((d) => (
               <Link key={d} href={`?days=${d}`} aria-current={d === days ? "page" : undefined}
-                className={`rounded px-3 py-1.5 ${d === days ? "bg-page font-semibold" : "text-muted hover:text-ink"}`}>
+                className={`rounded-control px-3 py-1.5 ${d === days ? "bg-page font-semibold" : "text-muted hover:text-ink"}`}>
                 {d}d
               </Link>
             ))}
@@ -85,7 +86,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           <Link href={`/dashboard/${projectId}/setup`} className="btn">Prompts & competitors</Link>
           <form action={runNow}>
             <input type="hidden" name="projectId" value={projectId} />
-            <button className="btn-primary" disabled={!activePrompts.length}>Run now</button>
+            <SubmitButton disabled={!activePrompts.length} pendingText="Running… this can take a few minutes">Run now</SubmitButton>
           </form>
         </div>
       </div>
@@ -136,73 +137,45 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Brand leaderboard" subtitle="Mentions across all answers in this period">
-              <table className="w-full text-sm">
-                <thead className="text-left text-muted">
-                  <tr><th className="py-1 font-normal">Brand</th><th className="py-1 text-right font-normal">Mentions</th><th className="py-1 text-right font-normal">Share of voice</th></tr>
-                </thead>
-                <tbody className="num">
-                  {m.leaderboard.map((b) => (
-                    <tr key={b.brand} className="border-t border-line">
-                      <td className={`py-2 ${b.brand === project.brand ? "font-semibold" : ""}`}>{b.brand}{b.brand === project.brand && " (you)"}</td>
-                      <td className="py-2 text-right">{b.mentions}</td>
-                      <td className="py-2 text-right">{pct(b.shareOfVoice)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <DataTable rows={m.leaderboard} rowKey={(b) => b.brand} empty="No brands mentioned in this period." columns={[
+                { header: "Brand", cell: (b) => (b.brand === project.brand ? <strong>{b.brand} (you)</strong> : b.brand) },
+                { header: "Mentions", cell: (b) => b.mentions },
+                { header: "Share of voice", cell: (b) => pct(b.shareOfVoice) },
+              ]} />
             </Card>
             <Card title="Top cited sources" subtitle="Domains the engines cite when answering your prompts">
-              {m.topSources.length ? (
-                <table className="w-full text-sm">
-                  <thead className="text-left text-muted">
-                    <tr><th className="py-1 font-normal">Domain</th><th className="py-1 text-right font-normal">Citations</th><th className="py-1 text-right font-normal">Share</th></tr>
-                  </thead>
-                  <tbody className="num">
-                    {m.topSources.slice(0, 10).map((s) => (
-                      <tr key={s.domain} className="border-t border-line">
-                        <td className={`py-2 ${s.domain.endsWith(project.domain) ? "font-semibold" : ""}`}>{s.domain}{s.domain.endsWith(project.domain) && " (you)"}</td>
-                        <td className="py-2 text-right">{s.count}</td>
-                        <td className="py-2 text-right">{pct(s.share)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : <p className="text-sm text-muted">No citations in this period.</p>}
+              <DataTable rows={m.topSources.slice(0, 10)} rowKey={(x) => x.domain} empty="No citations in this period." columns={[
+                { header: "Domain", cell: (x) => (x.domain.endsWith(project.domain) ? <strong>{x.domain} (you)</strong> : x.domain) },
+                { header: "Citations", cell: (x) => x.count },
+                { header: "Share", cell: (x) => pct(x.share) },
+              ]} />
             </Card>
           </div>
 
           <Card title="Prompts" subtitle="Your position in each engine's most recent answer (— = not mentioned)">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-muted">
-                  <tr>
-                    <th className="py-1 font-normal">Prompt</th>
-                    {engines.map((e) => <th key={e} className="py-1 text-center font-normal">{e}</th>)}
-                    <th className="py-1 text-right font-normal">Visibility</th>
-                  </tr>
-                </thead>
-                <tbody className="num">
-                  {activePrompts.map((q) => {
-                    const rs = current.filter((r) => r.prompt_id === q.id);
-                    return (
-                      <tr key={q.id} className="border-t border-line">
-                        <td className="max-w-md py-2 pr-4">{q.text}</td>
-                        {engines.map((e) => {
-                          const last = rs.filter((r) => r.engine === e).at(-1);
-                          const own = last?.mentions.find((x) => x.is_own);
-                          return <td key={e} className="py-2 text-center">{!last ? <span className="text-muted">n/a</span> : own ? `#${own.position}` : "—"}</td>;
-                        })}
-                        <td className="py-2 text-right">{rs.length ? pct(computeMetrics(rs, project.domain).visibility) : "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DataTable rows={activePrompts} rowKey={(q) => q.id} empty="No active prompts." columns={[
+              { header: "Prompt", cell: (q) => <span className="block max-w-md">{q.text}</span> },
+              ...engines.map((e) => ({
+                header: e,
+                align: "center" as const,
+                cell: (q: (typeof activePrompts)[number]) => {
+                  const last = current.filter((r) => r.prompt_id === q.id && r.engine === e).at(-1);
+                  const own = last?.mentions.find((x) => x.is_own);
+                  return !last ? <span className="text-muted">n/a</span> : own ? `#${own.position}` : "—";
+                },
+              })),
+              {
+                header: "Visibility",
+                cell: (q) => {
+                  const rs = current.filter((r) => r.prompt_id === q.id);
+                  return rs.length ? pct(computeMetrics(rs, project.domain).visibility) : "—";
+                },
+              },
+            ]} />
           </Card>
 
           <Card title="Latest answers" subtitle="What the engines actually said">
-            <ul className="divide-y divide-[var(--line)]">
+            <ul className="divide-y divide-line">
               {latest?.map((r) => {
                 const prompt = r.prompts as unknown as { text: string } | null;
                 const own = r.mentions.find((x) => x.is_own);
