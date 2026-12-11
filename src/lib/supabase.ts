@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -12,6 +13,8 @@ export const adminDb = () =>
 /** Client acting as the signed-in user, so RLS limits it to their workspaces. */
 export async function userDb() {
   const store = await cookies();
+  // Supabase reads the clock; keep it out of runtime prerenders (Partial Prefetching resolves cookies there).
+  await io();
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
       getAll: () => store.getAll(),
