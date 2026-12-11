@@ -8,6 +8,28 @@ export type RunRow = {
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
+/** Per-day share of runs that mention each brand, one point per day from `from` to `to` (inclusive, UTC). */
+export function dailyVisibility(runs: (RunRow & { created_at: string })[], brands: string[], from: Date, to: Date) {
+  const days: string[] = [];
+  for (let d = new Date(from.toISOString().slice(0, 10)); d <= to; d.setUTCDate(d.getUTCDate() + 1)) {
+    days.push(d.toISOString().slice(0, 10));
+  }
+  const byDay = new Map<string, RunRow[]>(days.map((d) => [d, []]));
+  for (const r of runs) byDay.get(r.created_at.slice(0, 10))?.push(r);
+
+  return {
+    days,
+    series: brands.map((brand) => ({
+      brand,
+      // null on days with no runs, so the line shows a gap instead of a false zero.
+      points: days.map((d) => {
+        const rs = byDay.get(d)!;
+        return rs.length ? rs.filter((r) => r.mentions.some((m) => m.brand === brand)).length / rs.length : null;
+      }),
+    })),
+  };
+}
+
 export function computeMetrics(runs: RunRow[], ownDomain: string) {
   const own = runs.map((r) => r.mentions.find((m) => m.is_own));
   const allMentions = runs.flatMap((r) => r.mentions);

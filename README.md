@@ -5,7 +5,7 @@ Tracks how AI engines (ChatGPT, Perplexity, Gemini, Claude, and more to come) me
 ## Setup
 
 1. `npm install`
-2. Create a Supabase project and run `supabase/migrations/0001_init.sql` in its SQL editor.
+2. Create a Supabase project and run the files in `supabase/migrations/` in order in its SQL editor. In Auth > URL Configuration, add `<your-site>/auth/callback` as a redirect URL.
 3. Copy `.env.example` to `.env.local` and fill in the Supabase keys, `CRON_SECRET`, and an API key for each engine you want tracked.
 4. Start the app with `npm run dev`.
 
