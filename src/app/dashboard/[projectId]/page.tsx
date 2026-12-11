@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { computeMetrics, dailyVisibility, type RunRow } from "@/lib/metrics";
+import { computeMetrics, dailyVisibility, latestFailures, type RunRow } from "@/lib/metrics";
 import { requireUser } from "@/lib/supabase";
-import { runNow } from "../actions";
+import { retryFailed, runNow } from "../actions";
 import { TrendChart } from "./trend-chart";
 import { SubmitButton } from "../submit-button";
 import { Bars, Card, DataTable, pct, StatTile } from "./ui";
@@ -46,7 +46,24 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
   const answered = all.filter((r) => !r.error);
   const current = answered.filter((r) => new Date(r.created_at) >= start);
   const previous = answered.filter((r) => new Date(r.created_at) < start);
-  const failed = all.filter((r) => r.error && new Date(r.created_at) >= start).length;
+  // Only failures not since fixed by a later successful run of the same prompt and engine.
+  const activeIds = new Set(project.prompts.filter((q) => q.active).map((q) => q.id));
+  const failedRuns = latestFailures(all.filter((r) => new Date(r.created_at) >= start && activeIds.has(r.prompt_id)));
+  const failed = failedRuns.length;
+  const failedNote = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-critical">
+      <p>
+        ⚠ {failed} {failed === 1 ? "answer" : "answers"} couldn&apos;t be fetched and {failed === 1 ? "isn't" : "aren't"} counted.{" "}
+        {failedRuns.every((r) => /\b429\b/.test(r.error!))
+          ? "The AI engine's rate limit was reached: wait a minute, then retry."
+          : "Check the engine API keys, then retry."}
+      </p>
+      <form action={retryFailed}>
+        <input type="hidden" name="projectId" value={projectId} />
+        <SubmitButton pendingText="Retrying…">Retry failed</SubmitButton>
+      </form>
+    </div>
+  );
 
   const m = computeMetrics(current, project.domain);
   const p = previous.length ? computeMetrics(previous, project.domain) : null;
@@ -97,7 +114,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
           {activePrompts.length ? "Click Run now to ask the AI engines your prompts." : (
             <>Add prompts on the <Link className="underline" href={`/dashboard/${projectId}/setup`}>setup page</Link> first.</>
           )}
-          {failed > 0 && <p className="mt-2 text-critical">{failed} runs failed. Check the engine API keys.</p>}
+          {failed > 0 && <div className="mt-2">{failedNote}</div>}
         </div>
       ) : (
         <>
@@ -120,7 +137,7 @@ export default async function ProjectPage({ params, searchParams }: PageProps<"/
               hint={`Share of answers citing a page on ${project.domain}`} />
           </div>
 
-          {failed > 0 && <p className="text-sm text-critical">⚠ {failed} runs failed in this period and are not counted.</p>}
+          {failed > 0 && failedNote}
 
           <div className="grid gap-4 lg:grid-cols-3">
             <Card title="Visibility over time" subtitle="Share of each day's answers that mention the brand" className="lg:col-span-2">

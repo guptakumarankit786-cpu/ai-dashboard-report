@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { latestFailures } from "@/lib/metrics";
 import { runProjects } from "@/lib/run";
 import { adminDb, requireUser } from "@/lib/supabase";
 
@@ -81,5 +82,31 @@ export async function runNow(f: FormData) {
   const { data } = await db.from("projects").select("id").eq("id", projectId).single();
   if (!data) throw new Error("Project not found");
   await runProjects(adminDb(), [projectId]);
+  refresh();
+}
+
+/** Re-runs only the prompt × engine pairs whose latest run (in the last 90 days) failed. */
+export async function retryFailed(f: FormData) {
+  const { db } = await requireUser();
+  const projectId = str(f, "projectId");
+  // RLS returns only runs of projects in the user's workspaces, so this also checks access.
+  const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+  const cols = "prompt_id, engine, error, created_at";
+  const { data: failed, error } = await db.from("runs").select(cols).eq("project_id", projectId).not("error", "is", null).gte("created_at", since);
+  if (error) throw error;
+  if (failed.length) {
+    // Later successes on the same prompts mean those failures are already fixed.
+    const earliest = failed.reduce((a, r) => (r.created_at < a ? r.created_at : a), failed[0].created_at);
+    const { data: later, error: laterError } = await db
+      .from("runs")
+      .select(cols)
+      .eq("project_id", projectId)
+      .is("error", null)
+      .in("prompt_id", [...new Set(failed.map((r) => r.prompt_id))])
+      .gte("created_at", earliest);
+    if (laterError) throw laterError;
+    const pending = latestFailures([...failed, ...later]);
+    if (pending.length) await runProjects(adminDb(), [projectId], new Set(pending.map((r) => `${r.prompt_id}:${r.engine}`)));
+  }
   refresh();
 }

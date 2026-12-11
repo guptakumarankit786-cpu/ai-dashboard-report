@@ -13,15 +13,20 @@ type Project = {
   prompts: { id: string; text: string }[];
 };
 
-/** Runs every active prompt of the given projects (all projects when omitted) on every enabled engine. */
-export async function runProjects(db: Db, projectIds?: string[]) {
+/**
+ * Runs every active prompt of the given projects (all projects when omitted) on every enabled engine.
+ * `only` limits it to "promptId:engine" pairs, for retrying failures.
+ */
+export async function runProjects(db: Db, projectIds?: string[], only?: Set<string>) {
   let query = db.from("projects").select("id, brand, aliases, competitors(name, aliases), prompts(id, text)").eq("prompts.active", true);
   if (projectIds) query = query.in("id", projectIds);
   const { data: projects, error } = await query;
   if (error) throw error;
 
   const engines = enabledEngines();
-  const jobs = (projects as Project[]).flatMap((p) => p.prompts.flatMap((q) => engines.map((e) => ({ p, q, e }))));
+  const jobs = (projects as Project[])
+    .flatMap((p) => p.prompts.flatMap((q) => engines.map((e) => ({ p, q, e }))))
+    .filter(({ q, e }) => !only || only.has(`${q.id}:${e.id}`));
   // Cap parallel requests so free-tier rate limits (a few requests per minute) aren't hit in one burst.
   const results = await mapPool(jobs, Number(process.env.RUN_CONCURRENCY) || 3, ({ p, q, e }) => runOne(db, p, q, e));
   return {

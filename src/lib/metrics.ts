@@ -59,3 +59,16 @@ export function computeMetrics(runs: RunRow[], ownDomain: string) {
       .sort((a, b) => b.count - a.count),
   };
 }
+
+type RunStatus = { prompt_id: string; engine: string; error: string | null; created_at: string };
+
+/** Runs that are the latest for their prompt × engine and failed: what's still missing and worth retrying. */
+export function latestFailures<T extends RunStatus>(runs: T[]): T[] {
+  const latest = new Map<string, T>();
+  for (const r of runs) {
+    const key = `${r.prompt_id}:${r.engine}`;
+    const cur = latest.get(key);
+    if (!cur || r.created_at > cur.created_at) latest.set(key, r);
+  }
+  return [...latest.values()].filter((r) => r.error);
+}
