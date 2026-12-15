@@ -1,4 +1,4 @@
-import { citation, postJson, type Engine } from "./types";
+import { citation, postJson, route, type Engine } from "./types";
 
 type Resp = {
   output: { type: string; content?: { type: string; text?: string; annotations?: { type: string; url?: string }[] }[] }[];
@@ -7,12 +7,14 @@ type Resp = {
 export const openai: Engine = {
   id: "chatgpt",
   envKey: "OPENAI_API_KEY",
+  viaGateway: true,
   async run(prompt) {
-    const model = process.env.OPENAI_MODEL ?? "gpt-5";
+    const api = route("OPENAI_API_KEY", "https://api.openai.com/v1");
+    const model = process.env.OPENAI_MODEL ?? (api.gateway ? "openai/gpt-5.4-mini" : "gpt-5");
     const r = await postJson<Resp>(
-      "https://api.openai.com/v1/responses",
+      `${api.base}/responses`,
       { model, input: prompt, tools: [{ type: "web_search" }] },
-      { authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      { authorization: `Bearer ${api.key}` },
     );
     const parts = r.output.filter((o) => o.type === "message").flatMap((o) => o.content ?? []);
     const answer = parts.map((p) => p.text ?? "").join("");

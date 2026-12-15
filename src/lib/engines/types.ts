@@ -4,10 +4,20 @@ export type EngineResult = { model: string; answer: string; citations: Citation[
 
 export type Engine = {
   id: string;
-  /** Engine is enabled only when this env var is set. */
+  /** Engine is enabled only when this env var is set (or AI_GATEWAY_API_KEY, when viaGateway). */
   envKey: string;
+  /** Can also run through Vercel AI Gateway when its own key isn't set. */
+  viaGateway?: boolean;
   run(prompt: string): Promise<EngineResult>;
 };
+
+/** The provider's own API when its key is set, else Vercel AI Gateway (one key, many providers). */
+export function route(envKey: string, directBase: string) {
+  const key = process.env[envKey];
+  return key
+    ? { base: directBase, key, gateway: false }
+    : { base: "https://ai-gateway.vercel.sh/v1", key: process.env.AI_GATEWAY_API_KEY!, gateway: true };
+}
 
 export function domainOf(url: string): string {
   try {

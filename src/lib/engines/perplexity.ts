@@ -1,4 +1,4 @@
-import { citation, postJson, type Engine } from "./types";
+import { citation, postJson, route, type Engine } from "./types";
 
 type Resp = {
   choices: { message: { content: string } }[];
@@ -9,12 +9,14 @@ type Resp = {
 export const perplexity: Engine = {
   id: "perplexity",
   envKey: "PERPLEXITY_API_KEY",
+  viaGateway: true,
   async run(prompt) {
-    const model = process.env.PERPLEXITY_MODEL ?? "sonar";
+    const api = route("PERPLEXITY_API_KEY", "https://api.perplexity.ai");
+    const model = process.env.PERPLEXITY_MODEL ?? (api.gateway ? "perplexity/sonar" : "sonar");
     const r = await postJson<Resp>(
-      "https://api.perplexity.ai/chat/completions",
+      `${api.base}/chat/completions`,
       { model, messages: [{ role: "user", content: prompt }] },
-      { authorization: `Bearer ${process.env.PERPLEXITY_API_KEY}` },
+      { authorization: `Bearer ${api.key}` },
     );
     const urls = r.citations ?? r.search_results?.map((s) => s.url) ?? [];
     return { model, answer: r.choices[0]?.message.content ?? "", citations: [...new Set(urls)].map(citation) };
